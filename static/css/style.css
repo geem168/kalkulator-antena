@@ -372,7 +372,7 @@ body{
   border-radius:18px;
   padding:24px;
   display:grid;
-  grid-template-columns: 1.1fr 1fr;
+  grid-template-columns: 1fr 1fr;
   gap:24px;
   position:relative;
   min-height: 640px;
@@ -381,6 +381,11 @@ body{
   backdrop-filter:blur(10px);
   z-index:1;
 }
+
+/* Single-column variant (no graph section) */
+.main.single{grid-template-columns:1fr;}
+.main.single::after{display:none;}
+.main.single .right{display:none;}
 
 .main::after{
   content:"";
@@ -398,6 +403,8 @@ body{
   grid-template-columns:repeat(2, minmax(0, 1fr));
   gap:16px;
 }
+/* Stack left column boxes with spacing */
+.left{display:flex;flex-direction:column;gap:16px;}
 
 .section-title{
   font-size:12px;
@@ -540,10 +547,63 @@ body{
   background:rgba(255,255,255,0.9);
   border:1px solid rgba(207,231,209,0.9);
   align-items:flex-start;
-  padding-top:38px;
+  padding-top:14px;
   padding-bottom:10px;
   animation:fadeUp 650ms ease-out 320ms both;
 }
+
+/* Panel-style box without fixed height for forms (A) */
+.pane-box{
+  background:rgba(255,255,255,0.9);
+  border:1px solid rgba(207,231,209,0.9);
+  align-items:flex-start;
+  justify-content:flex-start;
+  padding:14px 0 12px 0; /* match B: inner list handles side paddings */
+}
+/* inner wrapper for A to keep header and list perfectly aligned */
+.pane-inner{ padding:0 14px; width:100%; }
+.pane-box .section-title{ padding:0; }
+.pane-box .result-list{ padding-left:0; padding-right:0; }
+
+/* A badge position (top-left) */
+.a-letter{
+  top:12px;
+  left:12px;
+  transform:none;
+}
+
+/* Tweak form grid inside A panel for better right width */
+.pane-box .calc-grid{ margin:0; padding:0; background:transparent; border:none; box-shadow:none; }
+
+/* Form list in A matches B's list spacing */
+.form-list input, .form-list select{
+  min-width:160px;
+  padding:7px 8px;
+  border:1px solid rgba(216,224,234,0.9);
+  border-radius:8px;
+  background:#fff;
+  font-size:12px;
+  font-weight:600;
+  color:var(--ink-strong);
+}
+.form-list .r{ justify-content:space-between; gap:12px; }
+.form-list .r span{ min-width:180px; color:var(--ink-strong); font-weight:700; letter-spacing:0.2px; }
+.form-list input:disabled{ color:#68748a; background:#f7f9fc; }
+.form-list .r:last-child{ border-bottom:none; padding-bottom:0; }
+.form-list .btn-hit{ margin-top:0; }
+
+/* Fix right-edge alignment for values */
+.form-list input, .form-list select{ width:200px; }
+.form-list input{ text-align:right; }
+
+/* Focus states for readability */
+.form-list input:focus, .form-list select:focus{
+  outline:none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(31,122,140,0.18);
+}
+
+.pane-box .section-title{margin:0 0 8px 0; padding:0 14px;}
 .b-letter{
   color:#0b1826;
   top:12px;
@@ -577,7 +637,7 @@ body{
   float:right;
   color:#4b5563;
 }
-.info-card[open] summary::after{content:"–";}
+.info-card[open] summary::after{content:"â€“";}
 .info-grid{
   display:grid;
   gap:14px;
@@ -639,7 +699,15 @@ body{
 
 .c-box{height:220px;animation:fadeUp 650ms ease-out 260ms both;}
 .d-box{height:280px;animation:fadeUp 650ms ease-out 360ms both;}
-.thumb-box{height:190px;animation:fadeUp 650ms ease-out 360ms both;}
+.thumb-box{
+  height:260px;
+  animation:fadeUp 650ms ease-out 360ms both;
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  justify-content:flex-start;
+  padding:10px 10px 10px 10px;
+}
 
 .c-box .box-letter, .d-box .box-letter{
   top:50%;
@@ -720,7 +788,60 @@ body{
   transform: scale(1.02);
 }
 
+/* Interactive chart container */
+.chart-wrap{ position:relative; width:100%; height:100%; }
+.chart-canvas{ width:100%; height:100%; display:block; }
+.chart-tooltip{
+  position:absolute; pointer-events:none; background:#fff; border:1px solid rgba(0,0,0,0.15);
+  padding:4px 6px; border-radius:6px; font-size:11px; color:var(--ink-strong);
+  box-shadow:0 6px 14px rgba(13,24,38,0.16); transform:translate(-50%, -120%);
+}
+.chart-marker{
+  position:absolute; width:8px; height:8px; border-radius:50%; background:var(--accent);
+  border:2px solid #fff; box-shadow:0 0 0 2px rgba(31,122,140,0.25); transform:translate(-50%, -50%);
+}
+
+.chart-title{
+  position:static;
+  margin:0 0 8px 0;
+  font-size:12px; font-weight:800; color:var(--ink-strong);
+  letter-spacing:0.2px;
+  display:inline-block;
+  padding:6px 10px;
+  border-radius:8px;
+}
+.chart-wrap{ flex:1 1 auto; }
+.chart-xlabel{
+  text-align:center;
+  font-size:11px;
+  color:#4b5563;
+  margin-top:auto;
+  padding-top:6px;
+}
+
+/* Hide legacy A/B/C... labels */
+.box-letter{ display:none; }
+
+/* Chart title highlights */
+.chart-title--awr{
+  background: rgba(13,59,102,0.10);
+  border:1px solid rgba(13,59,102,0.25);
+  color: var(--accent-deep);
+}
+.chart-title--cst{
+  background: rgba(244,211,94,0.22);
+  border:1px solid rgba(244,211,94,0.38);
+  color: #6b5a00;
+}
+
 /* RESULT MODAL - REMOVED */
+
+/* Hide old tabbed graphs when using new two-column layout */
+.right .tabs-nav,
+.right #cst-graphs,
+.right #awr-graphs { display: none !important; }
+/* Hide leftover heading for old graph section */
+.right > .section-title{ display:none; }
 
 @keyframes floatIn{
   from{opacity:0;transform:translateY(8px) scale(0.99);} 

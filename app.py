@@ -133,5 +133,91 @@ def calculator_api():
     })
 
 
+# -------- Graph data API (from text files) --------
+
+def _freq_folder(tool, freq):
+    if tool == "awr":
+        return str(freq).replace(".", ",")
+    # CST uses comma only for 3.3
+    return "3,3" if abs(freq - 3.3) < 1e-9 else str(freq)
+
+
+def _graph_file(tool, freq, kind):
+    base = STATIC_ROOT / "File Grafik" / ("AWR" if tool == "awr" else "CST")
+    folder = _freq_folder(tool, freq)
+    dirp = base / folder
+    if not dirp.exists():
+        return None
+    if kind == "return_loss":
+        candidates = ["RETURN LOSS.txt", "RETRUN LOSS.txt", "RL.txt"]
+    elif kind == "vswr":
+        candidates = ["VSWR.txt"]
+    else:
+        return None
+    for name in candidates:
+        p = dirp / name
+        if p.exists():
+            return p
+    return None
+
+
+def _parse_graph_file(path):
+    raw = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+    data = []
+    for i, line in enumerate(raw):
+        line = line.strip()
+        if not line:
+            continue
+        if i == 0:
+            # header
+            continue
+        # skip separator rows
+        if set(line) <= set("- "):
+            continue
+        if "\t" in line:
+            parts = line.split("\t")
+        else:
+            parts = line.split()
+        if len(parts) < 2:
+            continue
+        try:
+            x = float(parts[0].replace(",", "."))
+            y = float(parts[1].replace(",", "."))
+        except ValueError:
+            continue
+        data.append([x, y])
+    return data
+
+
+@app.route("/api/graph-data", methods=["GET"])
+def graph_data():
+    source = (request.args.get("source", "cst") or "").lower()
+    kind = (request.args.get("kind", "rl") or "").lower()
+    freq_s = request.args.get("freq", "2.4")
+    try:
+        freq = float(freq_s)
+    except ValueError:
+        return jsonify({"ok": False, "message": "Frekuensi tidak valid."}), 400
+    if source not in ("awr", "cst"):
+        return jsonify({"ok": False, "message": "Sumber harus awr/cst."}), 400
+    kind_map = {"rl": "return_loss", "return_loss": "return_loss", "vswr": "vswr"}
+    kind_norm = kind_map.get(kind)
+    if not kind_norm:
+        return jsonify({"ok": False, "message": "Jenis grafik tidak valid."}), 400
+
+    p = _graph_file(source, freq, kind_norm)
+    if not p:
+        return jsonify({"ok": False, "message": "Data tidak ditemukan."}), 404
+    series = _parse_graph_file(p)
+
+    y_label = "dB" if kind_norm == "return_loss" else "VSWR"
+    title = f"{source.upper()} {'Return Loss' if kind_norm=='return_loss' else 'VSWR'}"
+    return jsonify({
+        "ok": True,
+        "series": series,
+        "xLabel": "GHz",
+        "yLabel": y_label,
+        "title": title,
+    })
 if __name__ == "__main__":
     app.run(debug=True)

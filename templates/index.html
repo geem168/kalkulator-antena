@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kalkulator Antena Mikrostrip Patch Segitiga</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script src='https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js'></script>
 </head>
 <body>
   <div class="sheet">
@@ -23,77 +24,33 @@
     <div class="main">
       <!-- LEFT -->
       <div class="left">
-        <div class="section-title">Parameter Masukan</div>
-        <form method="post" action="{{ url_for('calculator') }}" class="calc-grid" id="calcForm">
-          <!-- Row 1: FREKUENSI + A -->
-          <div class="lbl">FREKUENSI</div>
-          <div class="val a-box">
-            <div class="a-tag">A</div>
-            <select name="freq" id="freqSelect">
-              {% for f in freq_options %}
-                <option value="{{f}}" {% if form.freq == f %}selected{% endif %}>{{f}} GHz</option>
-              {% endfor %}
-            </select>
-          </div>
-
-          <!-- Row 2 -->
-          <div class="lbl">Bahan substrat</div>
-          <div class="val">
-            <input value="{{ form.substrat }}" disabled>
-          </div>
-
-          <!-- Row 3 -->
-          <div class="lbl">Tebal substrat (h)</div>
-          <div class="val">
-            <input name="h" value="{{ form.h }}">
-          </div>
-
-          <!-- Row 4 -->
-          <div class="lbl">Konstanta dielektrik (er)</div>
-          <div class="val">
-            <input name="er" value="{{ form.er }}">
-          </div>
-
-          <!-- Row 5 -->
-          <div class="lbl">Impedansi konduktor</div>
-          <div class="val">
-            <input value="{{ form.z0 }}" disabled>
-          </div>
-
-          <!-- Row 6: t (ketentuan) -->
-          <div class="lbl">Tebal konduktor (t)</div>
-          <div class="val">
-            <input value="0.035 mm" disabled>
-          </div>
-
-          <input type="hidden" name="wf" value="{{ form.wf }}">
-
-          <button class="btn-hit" type="submit">HITUNG</button>
-        </form>
-
-        <details class="info-card">
-          <summary>Keterangan & Rumus</summary>
-          <div class="info-grid">
-            <div class="info-block">
-              <div class="info-title">Keterangan</div>
-              <ul>
-                <li><b>A</b> = Pilihan frekuensi (1.8, 2.2, 2.3, 2.4, 3.3 GHz)</li>
-                <li><b>B</b> = Hasil perhitungan</li>
-              </ul>
+        <!-- A box: Parameter Masukan -->
+        <div class="box pane-box">
+          <div class="box-letter a-letter">A</div>
+          <div class="pane-inner">
+          <div class="section-title">Parameter Masukan</div>
+          <form method="post" action="{{ url_for('calculator') }}" id="calcForm">
+            <div class="result-list form-list">
+              <div class="r"><span>FREKUENSI</span>
+                <select name="freq" id="freqSelect">
+                  {% for f in freq_options %}
+                    <option value="{{f}}" {% if form.freq == f %}selected{% endif %}>{{f}} GHz</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="r"><span>Bahan substrat</span><input value="{{ form.substrat }}" disabled></div>
+              <div class="r"><span>Tebal substrat (h)</span><input name="h" value="{{ form.h }}" placeholder="mm"></div>
+              <div class="r"><span>Konstanta dielektrik (er)</span><input name="er" value="{{ form.er }}" placeholder="contoh: 4.4"></div>
+              <div class="r"><span>Impedansi konduktor</span><input value="{{ form.z0 }}" disabled></div>
+              <div class="r"><span>Tebal konduktor (t)</span><input value="0.035 mm" disabled></div>
+              <div class="r"><span></span><button class="btn-hit" type="submit">HITUNG</button></div>
             </div>
-            <div class="info-block">
-              <div class="info-title">Ringkasan Rumus Final</div>
-              <div class="formula">a = (2 x c) / (3 x f x sqrt(er))</div>
-              <div class="formula">wg = lg = a + 6h</div>
-              <div class="formula">Ht = (akar3/2) x a</div>
-              <div class="formula">lambda0 = c / f</div>
-              <div class="formula">eff = (er+1)/2 + (er-1)/2 x ( 1 / sqrt(1 + 12h/Wf) )</div>
-              <div class="formula">lambda_g = c / ( f x sqrt(eff) )</div>
-              <div class="formula">lf = lambda_g / 2</div>
-              <div class="info-note">Default (FR-4, h=1.6 mm, Wf=3 mm): eff ~ 3.3</div>
-            </div>
+            <input type="hidden" name="wf" value="{{ form.wf }}">
+          </form>
           </div>
-        </details>
+        </div>
+
+        
 
         <!-- B box -->
         <div class="box b-box">
@@ -112,16 +69,59 @@
             <div class="b-placeholder" id="resultArea">Hasil perhitungan (Wf, lf, a, wg, lg, Ht) muncul di sini</div>
           {% endif %}
         </div>
+
+        <!-- C box: AWR Graph (Return Loss) -->
+        <div class="box thumb-box">
+          <div class="box-letter">C</div>
+          <div class="chart-title chart-title--awr">Return Loss (AWR)</div>
+          <div class="chart-wrap" id="chartAwrReturnLoss"></div>
+          <div class="chart-xlabel">X: GHz</div>
+        </div>
+
+        <!-- D box: AWR Graph (VSWR) -->
+        <div class="box thumb-box">
+          <div class="box-letter">D</div>
+          <div class="chart-title chart-title--awr">VSWR (AWR)</div>
+          <div class="chart-wrap" id="chartAwrVswr"></div>
+          <div class="chart-xlabel">X: GHz</div>
+        </div>
       </div>
 
       <!-- RIGHT -->
       <div class="right">
+        <!-- E box: Visualisasi Antenna -->
+        <div class="box c-box">
+          <div class="box-letter">E</div>
+          <div class="b-placeholder">Visualisasi antena (placeholder)</div>
+        </div>
+
+        <!-- F box: CST Graph (Return Loss) -->
+        <div class="box thumb-box">
+          <div class="box-letter">F</div>
+          <div class="chart-title chart-title--cst">Return Loss (CST)</div>
+          <div class="chart-wrap" id="chartCstReturnLoss"></div>
+          <div class="chart-xlabel">X: GHz</div>
+        </div>
+
+        <!-- G box: CST Graph (VSWR) -->
+        <div class="box thumb-box">
+          <div class="box-letter">G</div>
+          <div class="chart-title chart-title--cst">VSWR (CST)</div>
+          <div class="chart-wrap" id="chartCstVswr"></div>
+          <div class="chart-xlabel">X: GHz</div>
+        </div>
+
+        <!-- H box: Placeholder -->
+        <div class="box thumb-box">
+          <div class="box-letter">H</div>
+          <div class="b-placeholder">Isi kotak H?</div>
+        </div>
         <div class="section-title">Grafik Analisis</div>
         
         <!-- Tabs untuk CST dan AWR -->
         <div class="tabs-nav">
-          <button class="tab-btn active" data-tab="cst-graphs">📊 CST</button>
-          <button class="tab-btn" data-tab="awr-graphs">📊 AWR</button>
+          <button class="tab-btn active" data-tab="cst-graphs">Ã°Å¸â€œÅ  CST</button>
+          <button class="tab-btn" data-tab="awr-graphs">Ã°Å¸â€œÅ  AWR</button>
         </div>
 
         <!-- CST Graphs -->
@@ -178,10 +178,14 @@
     const imgModalTitle = document.getElementById("imgModalTitle");
 
     const imgCstReturnLoss = document.getElementById("imgCstReturnLoss");
+    const imgCstReturnLoss2 = document.getElementById("imgCstReturnLoss2");
     const imgCstVswr = document.getElementById("imgCstVswr");
+    const imgCstVswr2 = document.getElementById("imgCstVswr2");
     const imgCstPola = document.getElementById("imgCstPola");
     const imgAwrReturnLoss = document.getElementById("imgAwrReturnLoss");
+    const imgAwrReturnLoss2 = document.getElementById("imgAwrReturnLoss2");
     const imgAwrVswr = document.getElementById("imgAwrVswr");
+    const imgAwrVswr2 = document.getElementById("imgAwrVswr2");
     const imgAwrPola = document.getElementById("imgAwrPola");
 
     function updateImagesForFreq(freqValue) {
@@ -203,13 +207,10 @@
       const awrPrefix = `/static/img/grafik/awr/${awrFolder}`;
       
       // Update CST graphs
-      if (imgCstReturnLoss) {
-        imgCstReturnLoss.src = `${cstPrefix}/return_loss.png`;
-      }
-      
-      if (imgCstVswr) {
-        imgCstVswr.src = `${cstPrefix}/vswr.png`;
-      }
+      if (imgCstReturnLoss) { imgCstReturnLoss.src = `${cstPrefix}/return_loss.png`; }
+      if (imgCstReturnLoss2) { imgCstReturnLoss2.src = `${cstPrefix}/return_loss.png`; }
+      if (imgCstVswr) { imgCstVswr.src = `${cstPrefix}/vswr.png`; }
+      if (imgCstVswr2) { imgCstVswr2.src = `${cstPrefix}/vswr.png`; }
       
       if (imgCstPola) {
         const polaName = "pola_radiasi_polar.png";
@@ -217,13 +218,10 @@
       }
 
       // Update AWR graphs
-      if (imgAwrReturnLoss) {
-        imgAwrReturnLoss.src = `${awrPrefix}/return_loss.png`;
-      }
-      
-      if (imgAwrVswr) {
-        imgAwrVswr.src = `${awrPrefix}/vswr.png`;
-      }
+      if (imgAwrReturnLoss) { imgAwrReturnLoss.src = `${awrPrefix}/return_loss.png`; }
+      if (imgAwrReturnLoss2) { imgAwrReturnLoss2.src = `${awrPrefix}/return_loss.png`; }
+      if (imgAwrVswr) { imgAwrVswr.src = `${awrPrefix}/vswr.png`; }
+      if (imgAwrVswr2) { imgAwrVswr2.src = `${awrPrefix}/vswr.png`; }
       
       if (imgAwrPola) {
         const polaName = "pola_radiasi_polar.png";
@@ -267,7 +265,9 @@
             return;
           }
           renderResults(data.hasil);
-          updateImagesForFreq(parseFloat(freqSelect?.value));
+          const fv = parseFloat(freqSelect?.value);
+          updateImagesForFreq(fv);
+          updateChartsForFreq(fv);
         } catch (err) {
           setResultMessage("Gagal menghubungi server.");
         }
@@ -276,9 +276,13 @@
 
     if (freqSelect) {
       freqSelect.addEventListener("change", () => {
-        updateImagesForFreq(parseFloat(freqSelect.value));
+        const fv = parseFloat(freqSelect.value);
+        updateImagesForFreq(fv);
+        updateChartsForFreq(fv);
       });
-      updateImagesForFreq(parseFloat(freqSelect.value));
+      const fvInit = parseFloat(freqSelect.value);
+      updateImagesForFreq(fvInit);
+      updateChartsForFreq(fvInit);
     }
 
     function openImgModal(img) {
@@ -335,6 +339,141 @@
         target.classList.add("active");
       }
     });
+
+    // -------- Interactive Charts from text data --------
+    async function fetchGraphData(source, kind, freq) {
+      const params = new URLSearchParams({ source, kind, freq: String(freq) });
+      const resp = await fetch(`/api/graph-data?${params.toString()}`);
+      const json = await resp.json();
+      if (!json.ok) throw new Error(json.message || 'Gagal memuat data.');
+      return json; // { series, xLabel, yLabel, title }
+    }
+
+    function hexToRgba(hex, alpha) {
+      if (!hex) return `rgba(31,122,140,${alpha})`;
+      let value = hex.trim();
+      if (value.startsWith('#')) value = value.slice(1);
+      if (value.length === 3) {
+        value = value.split('').map((c) => c + c).join('');
+      }
+      const intVal = parseInt(value, 16);
+      if (!Number.isFinite(intVal) || value.length !== 6) {
+        return `rgba(31,122,140,${alpha})`;
+      }
+      const r = (intVal >> 16) & 255;
+      const g = (intVal >> 8) & 255;
+      const b = intVal & 255;
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    function createLineChart(container, data, opts = {}) {
+      if (!container) return null;
+      container.innerHTML = '';
+      const canvas = document.createElement('canvas');
+      canvas.className = 'chart-canvas';
+      container.appendChild(canvas);
+      const ctx = canvas.getContext('2d');
+      let options = Object.assign({}, opts);
+      const baseColor = options.color || '#1f7a8c';
+      const toPoints = (arr) => (arr || []).map((d) => ({ x: d[0], y: d[1] }));
+      const chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          datasets: [{
+            data: toPoints(data),
+            borderColor: baseColor,
+            backgroundColor: hexToRgba(baseColor, 0.18),
+            pointRadius: 0,
+            tension: 0.25,
+            fill: 'origin',
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          scales: {
+            x: {
+              type: 'linear',
+              title: {
+                display: true,
+                text: `X: ${options.xLabel || 'GHz'}`,
+              },
+              ticks: { maxTicksLimit: 6 },
+              grid: { color: 'rgba(0,0,0,0.06)' },
+            },
+            y: {
+              title: {
+                display: !!options.yLabel,
+                text: options.yLabel ? `Y: ${options.yLabel}` : '',
+              },
+              ticks: { maxTicksLimit: 6 },
+              grid: { color: 'rgba(0,0,0,0.06)' },
+            },
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label(context) {
+                  const xv = (context.parsed.x ?? 0).toFixed(3);
+                  const yv = (context.parsed.y ?? 0).toFixed(3);
+                  const xUnit = options.xLabel || 'GHz';
+                  const yUnit = options.yLabel || '';
+                  return `X: ${xv} ${xUnit} | Y: ${yv} ${yUnit}`.trim();
+                },
+              },
+            },
+          },
+          interaction: { intersect: false, mode: 'index' },
+        },
+      });
+      return {
+        update(newData, newOpts) {
+          options = Object.assign(options, newOpts || {});
+          const activeColor = options.color || baseColor;
+          chart.data.datasets[0].data = toPoints(newData || []);
+          chart.data.datasets[0].borderColor = activeColor;
+          chart.data.datasets[0].backgroundColor = hexToRgba(activeColor, 0.18);
+          chart.options.scales.x.title.text = `X: ${options.xLabel || 'GHz'}`;
+          if (options.yLabel) {
+            chart.options.scales.y.title.display = true;
+            chart.options.scales.y.title.text = `Y: ${options.yLabel}`;
+          } else {
+            chart.options.scales.y.title.display = false;
+          }
+          chart.update();
+        },
+      };
+    }
+    const charts = {};
+    async function updateChartsForFreq(freq){
+      const tasks = [
+        { id: 'chartAwrReturnLoss', source:'awr', kind:'rl' },
+        { id: 'chartAwrVswr', source:'awr', kind:'vswr' },
+        { id: 'chartCstReturnLoss', source:'cst', kind:'rl' },
+        { id: 'chartCstVswr', source:'cst', kind:'vswr' },
+      ];
+      const rootStyles = getComputedStyle(document.documentElement);
+      const colAwr = rootStyles.getPropertyValue('--accent-deep').trim() || '#0d3b66';
+      const colCst = rootStyles.getPropertyValue('--sun').trim() || '#f4d35e';
+      for (const t of tasks){
+        const el = document.getElementById(t.id);
+        if (!el) continue;
+        try {
+          const res = await fetchGraphData(t.source, t.kind, freq);
+          const series = res.series;
+          const opts = { xLabel: res.xLabel || 'GHz', yLabel: res.yLabel || (t.kind==='rl'?'dB':'VSWR'), color: (t.source==='awr'? colAwr : colCst) };
+          if (!charts[t.id]) charts[t.id] = createLineChart(el, series, opts);
+          else charts[t.id].update(series, opts);
+        } catch(err){
+          el.innerHTML = '<div class="b-placeholder">Data tidak ditemukan</div>';
+        }
+      }
+    }
+
+    // initial
+    if (freqSelect) updateChartsForFreq(parseFloat(freqSelect.value));
   </script>
 </body>
 </html>
