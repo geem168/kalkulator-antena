@@ -697,8 +697,39 @@ body{
 .r span{color:#3b4046;}
 .r b{color:#0b1826; font-weight:800;}
 
-.c-box{height:220px;animation:fadeUp 650ms ease-out 260ms both;}
+.c-box{
+  height:500px;
+  animation:fadeUp 650ms ease-out 260ms both;
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  justify-content:flex-start;
+  padding:10px;
+  overflow:visible;
+}
 .d-box{height:280px;animation:fadeUp 650ms ease-out 360ms both;}
+.visual-wrap{
+  flex:1 1 auto;
+  width:100%;
+  min-height:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.antenna-visual-img{
+  width:auto;
+  height:100%;
+  max-width:100%;
+  object-fit:contain;
+  display:block;
+  border-radius:10px;
+}
+.c-box .antenna-visual-img{
+  width:auto;
+  height:100%;
+  max-width:100%;
+  object-fit:contain;
+}
 .thumb-box{
   height:260px;
   animation:fadeUp 650ms ease-out 360ms both;
@@ -855,6 +886,11 @@ body{
   border:1px solid rgba(244,211,94,0.38);
   color: #6b5a00;
 }
+.chart-title--visual{
+  background: rgba(31,122,140,0.12);
+  border:1px solid rgba(31,122,140,0.28);
+  color: var(--accent-deep);
+}
 
 /* RESULT MODAL - REMOVED */
 
@@ -899,7 +935,7 @@ body{
   .btn-hit{grid-column:1/2;width:100%;}
   .box{border-radius:14px;}
   .b-box{height:auto;padding-bottom:16px;}
-  .c-box{height:200px;}
+  .c-box{height:420px;}
   .d-box{height:240px;}
   .plots-grid{grid-template-columns:1fr;}
   .thumb-box{height:200px;}
