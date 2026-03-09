@@ -1,9 +1,15 @@
-﻿from pathlib import Path
-import re
-from flask import Flask, render_template, request, redirect, url_for, jsonify
+from pathlib import Path
+import io
+from flask import Flask, render_template, request, redirect, url_for, jsonify, Response
+import matplotlib
+matplotlib.use("Agg")
+from matplotlib.figure import Figure
+import numpy as np
+import pandas as pd
 
 app = Flask(__name__)
 STATIC_ROOT = Path(app.root_path) / "static"
+AWR_ROOT = Path(app.root_path) / "awr"
 
 C0 = 3e8  # m/s
 FREQ_OPTIONS_GHZ = [1.8, 2.2, 2.3, 2.4, 3.3]  # sesuai PDF
@@ -187,6 +193,161 @@ def _parse_graph_file(path):
             continue
         data.append([x, y])
     return data
+
+
+def _awr_gain_file(freq):
+    folder = _freq_folder("awr", freq)
+    dirp = AWR_ROOT / folder
+    if not dirp.exists():
+        return None
+    candidates = [
+        "Data Gain.txt",
+        "DATA GAIN.txt",
+        "POLA RADIASI DAN GAIN.txt",
+    ]
+    for name in candidates:
+        p = dirp / name
+        if p.exists():
+            return p
+    return None
+
+
+def _parse_gain_file(path):
+    frame = pd.read_csv(
+        path,
+        sep=r"\s+|\t+",
+        engine="python",
+        skiprows=1,
+        header=None,
+        usecols=[0, 1],
+        names=["angle_deg", "gain_db"],
+        dtype=str,
+    )
+    frame["angle_deg"] = pd.to_numeric(
+        frame["angle_deg"].str.replace(",", ".", regex=False), errors="coerce"
+    )
+    frame["gain_db"] = pd.to_numeric(
+        frame["gain_db"].str.replace(",", ".", regex=False), errors="coerce"
+    )
+    frame = frame.dropna(subset=["angle_deg", "gain_db"]).sort_values("angle_deg")
+    return frame
+
+
+@app.route("/api/awr-polar-data", methods=["GET"])
+def awr_polar_data():
+    freq_s = request.args.get("freq", "2.4")
+    try:
+        freq = float(freq_s)
+    except ValueError:
+        return jsonify({"ok": False, "message": "Frekuensi tidak valid."}), 400
+
+    path = _awr_gain_file(freq)
+    if not path:
+        return jsonify({"ok": False, "message": "Data Gain tidak ditemukan di /awr."}), 404
+
+    frame = _parse_gain_file(path)
+    if frame.empty:
+        return jsonify({"ok": False, "message": "Isi Data Gain kosong atau tidak valid."}), 422
+
+    angles_deg = frame["angle_deg"].to_numpy(dtype=float)
+    gains_db = frame["gain_db"].to_numpy(dtype=float)
+    radial_min = -15.0
+    radial_max_data = float(np.nanmax(gains_db))
+    radial_max = max(10.0, float(np.ceil(radial_max_data / 5.0) * 5.0))
+    marker_mask = (np.rint(angles_deg).astype(int) % 10) == 0
+
+    points = [[float(a), float(g)] for a, g in zip(angles_deg, gains_db)]
+    marker_points = [
+        [float(angles_deg[i]), float(gains_db[i])]
+        for i, ok in enumerate(marker_mask)
+        if ok
+    ]
+
+    return jsonify(
+        {
+            "ok": True,
+            "legend": "DB(|PPC_TPwr(0,1)|)[*] Rancangan",
+            "points": points,
+            "markerPoints": marker_points,
+            "radialMin": radial_min,
+            "radialMax": radial_max,
+            "radialDtick": 5,
+            "title": f"Pola Radiasi AWR ({freq:g} GHz)",
+        }
+    )
+
+
+@app.route("/api/awr-polar-plot", methods=["GET"])
+def awr_polar_plot():
+    freq_s = request.args.get("freq", "2.4")
+    try:
+        freq = float(freq_s)
+    except ValueError:
+        return jsonify({"ok": False, "message": "Frekuensi tidak valid."}), 400
+
+    path = _awr_gain_file(freq)
+    if not path:
+        return jsonify({"ok": False, "message": "Data Gain tidak ditemukan di /awr."}), 404
+
+    frame = _parse_gain_file(path)
+    if frame.empty:
+        return jsonify({"ok": False, "message": "Isi Data Gain kosong atau tidak valid."}), 422
+
+    angles_deg = frame["angle_deg"].to_numpy(dtype=float)
+    gains_db = frame["gain_db"].to_numpy(dtype=float)
+    angles_rad = np.deg2rad(angles_deg)
+
+    radial_min = -15.0
+    radial_max_data = float(np.nanmax(gains_db))
+    radial_max = max(10.0, float(np.ceil(radial_max_data / 5.0) * 5.0))
+    radial_ticks = np.arange(radial_min, radial_max + 0.1, 5.0)
+    marker_mask = (np.rint(angles_deg).astype(int) % 10) == 0
+
+    fig = Figure(figsize=(6.2, 6.2), dpi=120)
+    ax = fig.add_subplot(111, projection="polar")
+    ax.set_theta_zero_location("N")
+    ax.set_theta_direction(-1)
+    ax.set_rlim(radial_min, radial_max)
+    ax.set_yticks(radial_ticks)
+    ax.set_yticklabels([f"{int(v)}" for v in radial_ticks])
+    ax.set_rlabel_position(135)
+    ax.set_facecolor("#f7fbff")
+    fig.patch.set_facecolor("#ffffff")
+
+    ax.xaxis.grid(True, color=(0.20, 0.55, 1.00, 0.35), linewidth=0.9)
+    ax.yaxis.grid(True, color=(0.00, 0.70, 0.75, 0.30), linewidth=0.9)
+
+    ax.plot(
+        angles_rad,
+        gains_db,
+        color="blue",
+        linewidth=2.0,
+        linestyle="-",
+        label="DB(|PPC_TPwr(0,1)|)[*] Rancangan",
+    )
+    ax.plot(
+        angles_rad[marker_mask],
+        gains_db[marker_mask],
+        linestyle="None",
+        marker="^",
+        markersize=5,
+        markerfacecolor="blue",
+        markeredgecolor="blue",
+    )
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, -0.16), frameon=False, fontsize=9)
+    ax.tick_params(colors="#0d3b66")
+    ax.spines["polar"].set_color("#4db6ac")
+    ax.set_title(f"Pola Radiasi AWR ({freq:g} GHz)", color="#0d3b66", pad=18)
+
+    buf = io.BytesIO()
+    fig.savefig(buf, format="svg", bbox_inches="tight")
+    svg = buf.getvalue().decode("utf-8")
+
+    return Response(
+        svg,
+        mimetype="image/svg+xml",
+        headers={"Cache-Control": "no-store, max-age=0"},
+    )
 
 
 @app.route("/api/graph-data", methods=["GET"])

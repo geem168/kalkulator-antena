@@ -6,6 +6,7 @@
   <title>Kalkulator Antena Mikrostrip Patch Segitiga</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   <script src='https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js'></script>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
 </head>
 <body>
   <div class="sheet">
@@ -85,6 +86,16 @@
           <div class="chart-wrap" id="chartAwrVswr"></div>
           <div class="chart-xlabel">X: GHz</div>
         </div>
+
+        <!-- H box: AWR Polar Plot -->
+        <div class="box thumb-box thumb-box--tall">
+          <div class="box-letter">H</div>
+          <div class="chart-title chart-title--awr">Pola Radiasi ( AWR )</div>
+          <div class="chart-wrap polar-python-wrap" id="awrPolarPlotWrap">
+            <div class="b-placeholder">Memuat grafik polar...</div>
+          </div>
+          <div class="chart-xlabel">Data: /awr/&lt;frekuensi&gt;/Data Gain.txt</div>
+        </div>
       </div>
 
       <!-- RIGHT -->
@@ -111,11 +122,6 @@
           <div class="chart-xlabel">X: GHz</div>
         </div>
 
-        <!-- H box: Placeholder -->
-        <div class="box thumb-box">
-          <div class="box-letter">H</div>
-          <div class="b-placeholder">Isi kotak H?</div>
-        </div>
         <div class="section-title">Grafik Analisis</div>
         
         <!-- Tabs untuk CST dan AWR -->
@@ -176,6 +182,7 @@
     const imgModal = document.getElementById("imgModal");
     const imgModalImg = document.getElementById("imgModalImg");
     const imgModalTitle = document.getElementById("imgModalTitle");
+    const awrPolarPlotWrap = document.getElementById("awrPolarPlotWrap");
 
     const imgCstReturnLoss = document.getElementById("imgCstReturnLoss");
     const imgCstReturnLoss2 = document.getElementById("imgCstReturnLoss2");
@@ -224,8 +231,106 @@
       if (imgAwrVswr2) { imgAwrVswr2.src = `${awrPrefix}/vswr.png`; }
       
       if (imgAwrPola) {
-        const polaName = "pola_radiasi_polar.png";
-        imgAwrPola.src = `${awrPrefix}/${polaName}`;
+        imgAwrPola.src = `/api/awr-polar-plot?freq=${encodeURIComponent(freq)}&t=${Date.now()}`;
+      }
+    }
+
+    async function updateAwrPolarPlotForFreq(freqValue) {
+      if (!awrPolarPlotWrap) return;
+      const freq = parseFloat(freqValue);
+      if (!Number.isFinite(freq)) {
+        awrPolarPlotWrap.innerHTML = '<div class="b-placeholder">Frekuensi tidak valid</div>';
+        return;
+      }
+      if (typeof Plotly === "undefined") {
+        awrPolarPlotWrap.innerHTML = '<div class="b-placeholder">Library interaktif belum termuat</div>';
+        return;
+      }
+      try {
+        const resp = await fetch(`/api/awr-polar-data?freq=${encodeURIComponent(freq)}&t=${Date.now()}`);
+        const json = await resp.json();
+        if (!resp.ok || !json.ok) {
+          throw new Error(json.message || "Gagal memuat pola radiasi.");
+        }
+        const lineTheta = (json.points || []).map((p) => p[0]);
+        const lineR = (json.points || []).map((p) => p[1]);
+        const markerTheta = (json.markerPoints || []).map((p) => p[0]);
+        const markerR = (json.markerPoints || []).map((p) => p[1]);
+
+        const traces = [
+          {
+            type: "scatterpolar",
+            mode: "lines",
+            theta: lineTheta,
+            r: lineR,
+            line: { color: "blue", width: 3 },
+            name: json.legend || "Rancangan",
+            hovertemplate: "Sudut: %{theta:.0f}°<br>Gain: %{r:.3f} dB<extra></extra>",
+          },
+          {
+            type: "scatterpolar",
+            mode: "markers",
+            theta: markerTheta,
+            r: markerR,
+            showlegend: false,
+            marker: {
+              color: "blue",
+              size: 9,
+              symbol: "triangle-up",
+              line: { color: "#ffffff", width: 1 },
+            },
+            hovertemplate: "Marker<br>Sudut: %{theta:.0f}°<br>Gain: %{r:.3f} dB<extra></extra>",
+          },
+        ];
+
+        const layout = {
+          title: {
+            text: json.title || `Pola Radiasi AWR (${freq} GHz)`,
+            font: { color: "#0d3b66", size: 16 },
+          },
+          paper_bgcolor: "#ffffff",
+          plot_bgcolor: "#ffffff",
+          margin: { l: 28, r: 28, t: 56, b: 46 },
+          legend: {
+            orientation: "h",
+            x: 0.5,
+            y: -0.12,
+            xanchor: "center",
+            font: { color: "#0d3b66", size: 12 },
+          },
+          hoverlabel: {
+            bgcolor: "#0d3b66",
+            font: { color: "#ffffff" },
+          },
+          polar: {
+            bgcolor: "#f7fbff",
+            angularaxis: {
+              rotation: 90,
+              direction: "clockwise",
+              gridcolor: "rgba(48,122,204,0.24)",
+              linecolor: "rgba(48,122,204,0.35)",
+              tickfont: { color: "#0d3b66" },
+            },
+            radialaxis: {
+              range: [json.radialMin ?? -15, json.radialMax ?? 10],
+              dtick: json.radialDtick ?? 5,
+              gridcolor: "rgba(0,170,175,0.28)",
+              linecolor: "rgba(0,170,175,0.38)",
+              tickfont: { color: "#0d3b66" },
+            },
+          },
+        };
+
+        const config = {
+          responsive: true,
+          displaylogo: false,
+          modeBarButtonsToRemove: ["lasso2d", "select2d", "toggleSpikelines"],
+        };
+
+        awrPolarPlotWrap.innerHTML = "";
+        await Plotly.newPlot(awrPolarPlotWrap, traces, layout, config);
+      } catch (err) {
+        awrPolarPlotWrap.innerHTML = '<div class="b-placeholder">Data Gain /awr tidak ditemukan</div>';
       }
     }
 
@@ -268,6 +373,7 @@
           const fv = parseFloat(freqSelect?.value);
           updateImagesForFreq(fv);
           updateChartsForFreq(fv);
+          updateAwrPolarPlotForFreq(fv);
         } catch (err) {
           setResultMessage("Gagal menghubungi server.");
         }
@@ -279,10 +385,12 @@
         const fv = parseFloat(freqSelect.value);
         updateImagesForFreq(fv);
         updateChartsForFreq(fv);
+        updateAwrPolarPlotForFreq(fv);
       });
       const fvInit = parseFloat(freqSelect.value);
       updateImagesForFreq(fvInit);
       updateChartsForFreq(fvInit);
+      updateAwrPolarPlotForFreq(fvInit);
     }
 
     function openImgModal(img) {
@@ -472,8 +580,7 @@
       }
     }
 
-    // initial
-    if (freqSelect) updateChartsForFreq(parseFloat(freqSelect.value));
+    // initial load handled in freqSelect block
   </script>
 </body>
 </html>
