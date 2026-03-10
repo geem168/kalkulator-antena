@@ -637,7 +637,7 @@ body{
   float:right;
   color:#4b5563;
 }
-.info-card[open] summary::after{content:"â€“";}
+.info-card[open] summary::after{content:"-";}
 .info-grid{
   display:grid;
   gap:14px;
@@ -712,6 +712,13 @@ body{
   flex:1 1 auto;
   width:100%;
   min-height:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.visual-picture{
+  width:100%;
+  height:100%;
   display:flex;
   align-items:center;
   justify-content:center;
@@ -838,16 +845,42 @@ body{
   height:100%;
   display:block;
 }
-.polar-python-wrap .js-plotly-plot,
-.polar-python-wrap .plot-container,
-.polar-python-wrap .svg-container{
-  width:100% !important;
-  height:100% !important;
+.polar-image{
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  display:block;
+}
+.polar-chart-svg{
+  width:100%;
+  height:100%;
+  display:block;
 }
 .chart-tooltip{
   position:absolute; pointer-events:none; background:#fff; border:1px solid rgba(0,0,0,0.15);
   padding:4px 6px; border-radius:6px; font-size:11px; color:var(--ink-strong);
   box-shadow:0 6px 14px rgba(13,24,38,0.16); transform:translate(-50%, -120%);
+}
+.polar-stats{
+  position:absolute;
+  right:10px;
+  bottom:10px;
+  max-width:160px;
+  padding:8px 10px;
+  border-radius:10px;
+  background:rgba(255,255,255,0.88);
+  border:1px solid rgba(255,255,255,0.95);
+  box-shadow:0 8px 16px rgba(13,24,38,0.12);
+  backdrop-filter:blur(4px);
+  pointer-events:none;
+}
+.polar-stats-line{
+  font-size:11px;
+  line-height:1.35;
+  color:var(--ink-strong);
+}
+.polar-stats-line + .polar-stats-line{
+  margin-top:4px;
 }
 .chart-marker{
   position:absolute; width:8px; height:8px; border-radius:50%; background:var(--accent);
