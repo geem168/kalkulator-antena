@@ -1,13 +1,15 @@
 import functools
-from pathlib import Path
 import io
-from flask import Flask, render_template, request, redirect, url_for, jsonify, Response
+from pathlib import Path
+
 import matplotlib
+from flask import Flask, Response, jsonify, redirect, render_template, request, url_for
+
 matplotlib.use("Agg")
-from matplotlib.figure import Figure
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 
 app = Flask(__name__)
 STATIC_ROOT = Path(app.root_path) / "static"
@@ -15,7 +17,6 @@ AWR_ROOT = Path(app.root_path) / "awr"
 
 C0 = 3e8  # m/s
 FREQ_OPTIONS_GHZ = [1.8, 2.2, 2.3, 2.4, 3.3]  # sesuai PDF
-
 
 
 def calc(f_ghz: float, er: float, h_mm: float, wf_mm: float = 3.0):
@@ -46,11 +47,11 @@ def calc(f_ghz: float, er: float, h_mm: float, wf_mm: float = 3.0):
         raise ValueError("Wf harus lebih besar dari 0.")
 
     eps_eff = (er + 1) / 2 + (er - 1) / 2 * (1 / ((1 + 12 * (h_m / w_m)) ** 0.5))
-    lambda_g_m = C0 / (f_hz * (eps_eff ** 0.5))
+    lambda_g_m = C0 / (f_hz * (eps_eff**0.5))
 
-    a_m = (2 * C0) / (3 * f_hz * (er ** 0.5))
+    a_m = (2 * C0) / (3 * f_hz * (er**0.5))
     wg_m = a_m + (6 * h_m)
-    ht_m = ((3 ** 0.5) / 2) * a_m
+    ht_m = ((3**0.5) / 2) * a_m
     lg_m = ht_m + (6 * h_m)
     lf_m = lambda_g_m / 2
 
@@ -71,13 +72,8 @@ def get_default_form():
         "h": 1.6,
         "er": 4.4,
         "z0": "50 Ohm",
-        "wf": 3.0
+        "wf": 3.0,
     }
-
-
-
-
-
 
 
 @app.route("/", methods=["GET", "POST"])
@@ -110,7 +106,14 @@ def calculator():
             except ValueError:
                 hasil = None
             else:
-                form.update({"freq": float(freq), "er": float(er), "h": float(h), "wf": float(wf)})
+                form.update(
+                    {
+                        "freq": float(freq),
+                        "er": float(er),
+                        "h": float(h),
+                        "wf": float(wf),
+                    }
+                )
 
     return render_template(
         "index.html",
@@ -139,13 +142,16 @@ def calculator_api():
     except ValueError as exc:
         return jsonify({"ok": False, "message": str(exc)}), 400
 
-    return jsonify({
-        "ok": True,
-        "hasil": hasil,
-    })
+    return jsonify(
+        {
+            "ok": True,
+            "hasil": hasil,
+        }
+    )
 
 
 # -------- Graph data API (from text files) --------
+
 
 def _freq_folder(tool, freq):
     if tool == "awr":
@@ -291,12 +297,16 @@ def _cst_polar_payload(freq):
     combined_angles = []
     combined_gains = []
 
-    phi90_sorted = sorted(zip(data_phi90_theta, data_phi90_gain), key=lambda item: item[0], reverse=True)
+    phi90_sorted = sorted(
+        zip(data_phi90_theta, data_phi90_gain), key=lambda item: item[0], reverse=True
+    )
     for theta, gain in phi90_sorted:
         combined_angles.append(360.0 - theta)
         combined_gains.append(gain)
 
-    phi270_sorted = sorted(zip(data_phi270_theta, data_phi270_gain), key=lambda item: item[0])
+    phi270_sorted = sorted(
+        zip(data_phi270_theta, data_phi270_gain), key=lambda item: item[0]
+    )
     for theta, gain in phi270_sorted:
         combined_angles.append(theta)
         combined_gains.append(gain)
@@ -314,8 +324,21 @@ def _cst_polar_payload(freq):
     width = float(np.sum(gains_db >= threshold))
     marker_mask = [bool((round(float(a)) % 10) == 0) for a in angles_deg]
 
-    radial_min = -40.0
+    # Dynamic radial scale: floor to nearest multiple of 5 below the data minimum
+    data_min = float(np.min(gains_db))
+    radial_min = max(float(np.floor(data_min / 5.0) * 5.0), -40.0)
     radial_max = max(5.0, float(np.ceil(max_gain / 5.0) * 5.0))
+
+    # Compute side lobe level from phi=90 cut (back lobe vs main lobe)
+    side_lobe_level = None
+    if data_phi90_theta:
+        phi90_pairs = sorted(zip(data_phi90_theta, data_phi90_gain))
+        phi90_gains_arr = np.array([g for _, g in phi90_pairs])
+        if len(phi90_gains_arr) > 5:
+            null_idx = int(np.argmin(phi90_gains_arr))
+            if 0 < null_idx < len(phi90_gains_arr) - 1:
+                back_lobe_max = float(np.max(phi90_gains_arr[null_idx:]))
+                side_lobe_level = round(back_lobe_max - max_gain, 1)
 
     payload = {
         "ok": True,
@@ -328,12 +351,13 @@ def _cst_polar_payload(freq):
         ],
         "radialMin": radial_min,
         "radialMax": radial_max,
-        "radialDtick": 10,
+        "radialDtick": 5,
         "title": f"Pola Radiasi CST ({freq:g} GHz)",
         "stats": {
             "mainLobeMag": max_gain,
             "mainLobeDir": float(main_lobe_dir),
             "angleWidth3db": width,
+            "sideLobe": side_lobe_level,
         },
     }
     return payload, None, 200
@@ -349,11 +373,15 @@ def awr_polar_data():
 
     path = _awr_gain_file(freq)
     if not path:
-        return jsonify({"ok": False, "message": "Data Gain tidak ditemukan di /awr."}), 404
+        return jsonify(
+            {"ok": False, "message": "Data Gain tidak ditemukan di /awr."}
+        ), 404
 
     frame = _parse_gain_file(path)
     if frame.empty:
-        return jsonify({"ok": False, "message": "Isi Data Gain kosong atau tidak valid."}), 422
+        return jsonify(
+            {"ok": False, "message": "Isi Data Gain kosong atau tidak valid."}
+        ), 422
 
     angles_deg = frame["angle_deg"].to_numpy(dtype=float)
     gains_db = frame["gain_db"].to_numpy(dtype=float)
@@ -393,11 +421,15 @@ def awr_polar_plot():
 
     path = _awr_gain_file(freq)
     if not path:
-        return jsonify({"ok": False, "message": "Data Gain tidak ditemukan di /awr."}), 404
+        return jsonify(
+            {"ok": False, "message": "Data Gain tidak ditemukan di /awr."}
+        ), 404
 
     frame = _parse_gain_file(path)
     if frame.empty:
-        return jsonify({"ok": False, "message": "Isi Data Gain kosong atau tidak valid."}), 422
+        return jsonify(
+            {"ok": False, "message": "Isi Data Gain kosong atau tidak valid."}
+        ), 422
 
     angles_deg = frame["angle_deg"].to_numpy(dtype=float)
     gains_db = frame["gain_db"].to_numpy(dtype=float)
@@ -440,7 +472,9 @@ def awr_polar_plot():
         markerfacecolor="blue",
         markeredgecolor="blue",
     )
-    ax.legend(loc="lower center", bbox_to_anchor=(0.5, -0.16), frameon=False, fontsize=9)
+    ax.legend(
+        loc="lower center", bbox_to_anchor=(0.5, -0.16), frameon=False, fontsize=9
+    )
     ax.tick_params(colors="#0d3b66")
     ax.spines["polar"].set_color("#4db6ac")
     ax.set_title(f"Pola Radiasi AWR ({freq:g} GHz)", color="#0d3b66", pad=18)
@@ -487,48 +521,68 @@ def _generate_cst_svg(freq):
     dir_deg = float(stats["mainLobeDir"])
     max_gain = float(stats["mainLobeMag"])
     width = float(stats["angleWidth3db"])
+    r_dtick = float(payload.get("radialDtick", 5))
+    side_lobe = stats.get("sideLobe")
 
     fig = Figure(figsize=(6.5, 3.8), dpi=80)
 
-    txt = (f"Frequency         = {freq} GHz\n"
-           f"Main lobe mag.    = {max_gain:.2f} dBi\n"
-           f"Main lobe dir.    = {abs(dir_deg):.1f} deg.\n"
-           f"Ang. width (3 dB) = {width:.1f} deg.\n"
-           f"Side lobe level   = N/A")
+    side_lobe_str = f"{side_lobe:.1f} dB" if side_lobe is not None else "N/A"
+    txt = (
+        f"Frequency         = {freq} GHz\n"
+        f"Main lobe mag.    = {max_gain:.2f} dBi\n"
+        f"Main lobe dir.    = {abs(dir_deg):.1f} deg.\n"
+        f"Ang. width (3 dB) = {width:.1f} deg.\n"
+        f"Side lobe level   = {side_lobe_str}"
+    )
     fig.text(0.68, 0.15, txt, fontsize=9, family="monospace", va="bottom")
 
-    ax = fig.add_axes([0.15, 0.1, 0.5, 0.8], projection='polar')
+    ax = fig.add_axes([0.15, 0.1, 0.5, 0.8], projection="polar")
     ax.set_theta_zero_location("N")
     ax.set_theta_direction(-1)
     ax.set_title("Farfield Gain Abs (Phi=90)", pad=20, fontsize=10)
 
     ax.set_ylim(r_min, r_max)
-    ax.set_yticks(np.arange(r_min, r_max + 0.1, 10))
-    ax.set_yticklabels([f"{int(v)}" for v in np.arange(r_min, r_max + 0.1, 10)])
+    ax.set_yticks(np.arange(r_min, r_max + 0.1, r_dtick))
+    ax.set_yticklabels([f"{int(v)}" for v in np.arange(r_min, r_max + 0.1, r_dtick)])
     ax.set_rlabel_position(0)
 
     ax.set_xticks(np.deg2rad([0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330]))
-    ax.set_xticklabels(["0", "30", "60", "90", "120", "150", "180", "150", "120", "90", "60", "30"])
+    ax.set_xticklabels(
+        ["0", "30", "60", "90", "120", "150", "180", "150", "120", "90", "60", "30"]
+    )
 
-    ax.plot(angles_rad, gains_clipped, color='red', linewidth=1.5, label=f"farfield (f={freq}) [1]")
+    ax.plot(
+        angles_rad,
+        gains_clipped,
+        color="red",
+        linewidth=1.5,
+        label=f"farfield (f={freq}) [1]",
+    )
     ml_rad = np.deg2rad(dir_deg if dir_deg >= 0 else 360 + dir_deg)
-    ax.plot([ml_rad, ml_rad], [r_min, r_max], color='blue', linewidth=1.5)
+    ax.plot([ml_rad, ml_rad], [r_min, r_max], color="blue", linewidth=1.5)
 
-    ax.legend(loc='upper right', bbox_to_anchor=(1.75, 1.15), frameon=False, labelcolor='red', fontsize=10)
+    ax.legend(
+        loc="upper right",
+        bbox_to_anchor=(1.75, 1.15),
+        frameon=False,
+        labelcolor="red",
+        fontsize=10,
+    )
 
     fig.text(0.12, 0.82, "Phi= 90", fontsize=9)
     fig.text(0.53, 0.82, "Phi=270", fontsize=9)
-    fig.text(0.4, 0.02, "Theta / Degree vs. dBi", ha='center', fontsize=9)
+    fig.text(0.4, 0.02, "Theta / Degree vs. dBi", ha="center", fontsize=9)
 
     buf = io.BytesIO()
     fig.savefig(buf, format="svg", bbox_inches="tight", transparent=True)
-    
-    # Very important: clear the figure explicitly to prevent memory leaks over time 
+
+    # Very important: clear the figure explicitly to prevent memory leaks over time
     # even though we are caching it
     fig.clf()
-    plt.close(fig) if 'plt' in globals() else None
+    plt.close(fig) if "plt" in globals() else None
 
     return buf.getvalue().decode("utf-8"), None, 200
+
 
 @app.route("/api/cst-polar-plot", methods=["GET"])
 def cst_polar_plot():
@@ -539,7 +593,7 @@ def cst_polar_plot():
         return jsonify({"ok": False, "message": "Frekuensi tidak valid."}), 400
 
     svg_data, err_msg, status_code = _generate_cst_svg(freq)
-    
+
     if err_msg:
         return jsonify({"ok": False, "message": err_msg}), status_code
 
@@ -572,13 +626,19 @@ def graph_data():
     series = _parse_graph_file(p)
 
     y_label = "dB" if kind_norm == "return_loss" else "VSWR"
-    title = f"{source.upper()} {'Return Loss' if kind_norm=='return_loss' else 'VSWR'}"
-    return jsonify({
-        "ok": True,
-        "series": series,
-        "xLabel": "GHz",
-        "yLabel": y_label,
-        "title": title,
-    })
+    title = (
+        f"{source.upper()} {'Return Loss' if kind_norm == 'return_loss' else 'VSWR'}"
+    )
+    return jsonify(
+        {
+            "ok": True,
+            "series": series,
+            "xLabel": "GHz",
+            "yLabel": y_label,
+            "title": title,
+        }
+    )
+
+
 if __name__ == "__main__":
     app.run(debug=True)
